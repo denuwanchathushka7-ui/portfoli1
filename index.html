@@ -1,0 +1,251 @@
+/* =====================================================
+   script.js — All interactivity for Samee's portfolio.
+   CONNECTS TO: index.html (IDs & classes it queries)
+   and style.css (classes it toggles: .revealed, .active,
+   .open, .invalid, .show, [data-theme], etc.)
+   Loaded with `defer`, so the DOM is fully parsed first.
+   ===================================================== */
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    /* ================= 1. MOBILE NAVIGATION TOGGLE =================
+       Click hamburger → slide menu in/out + morph icon into an X    */
+    const hamburger  = document.getElementById('hamburger');
+    const navMenu    = document.getElementById('navMenu');
+
+    hamburger.addEventListener('click', () => {
+        hamburger.classList.toggle('open');   // animates bars → X (CSS)
+        navMenu.classList.toggle('open');     // slides panel in (CSS)
+    });
+
+    // Close the mobile menu after any link is tapped
+    document.querySelectorAll('.nav-link').forEach(link => {
+        link.addEventListener('click', () => {
+            hamburger.classList.remove('open');
+            navMenu.classList.remove('open');
+        });
+    });
+
+
+    /* ================= 2. DARK / LIGHT THEME TOGGLE =================
+       Flips data-theme on <html>; CSS variables do the rest.
+       Choice is remembered in localStorage.                        */
+    const themeToggle = document.getElementById('themeToggle');
+    const root        = document.documentElement;
+    const themeIcon   = themeToggle.querySelector('i');
+
+    // Restore saved theme on load (default: dark)
+    const savedTheme = localStorage.getItem('samee-theme');
+    if (savedTheme) {
+        root.setAttribute('data-theme', savedTheme);
+        themeIcon.className = savedTheme === 'light'
+            ? 'fa-solid fa-moon'
+            : 'fa-solid fa-sun';
+    }
+
+    themeToggle.addEventListener('click', () => {
+        const isDark = root.getAttribute('data-theme') === 'dark';
+        const next   = isDark ? 'light' : 'dark';
+
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('samee-theme', next);
+        themeIcon.className = next === 'light'
+            ? 'fa-solid fa-moon'
+            : 'fa-solid fa-sun';
+    });
+
+
+    /* ================= 3. TYPING EFFECT (HERO) =================
+       Cycles through roles: types each one, pauses, deletes,
+       then moves to the next — in an infinite loop.           */
+    const typingEl = document.getElementById('typingText');
+    const roles    = ['Web Developer', 'Creative Designer', 'Problem Solver'];
+    let roleIndex  = 0;
+    let charIndex  = 0;
+    let isDeleting = false;
+
+    function type() {
+        const current = roles[roleIndex];
+
+        if (isDeleting) {
+            // Remove one character
+            typingEl.textContent = current.substring(0, charIndex--);
+        } else {
+            // Add one character
+            typingEl.textContent = current.substring(0, charIndex++);
+        }
+
+        let speed = isDeleting ? 55 : 110;   // deleting feels faster
+
+        // Finished typing the word → pause, then start deleting
+        if (!isDeleting && charIndex === current.length + 1) {
+            speed = 1800;                    // hold the completed word
+            isDeleting = true;
+        }
+        // Finished deleting → move to next role
+        else if (isDeleting && charIndex < 0) {
+            isDeleting = false;
+            roleIndex  = (roleIndex + 1) % roles.length;
+            speed = 400;                     // pause before typing next word
+        }
+
+        setTimeout(type, speed);
+    }
+    type();   // start the loop
+
+
+    /* ================= 4. PROJECT CATEGORY FILTERING =================
+       Each button carries data-filter; each card carries
+       data-category. Cards that don't match get .hide (CSS
+       sets display:none). Active button gets .active.               */
+    const filterBtns  = document.querySelectorAll('.filter-btn');
+    const projectCards = document.querySelectorAll('.project-card');
+
+    filterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            // Highlight the clicked button only
+            filterBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            const filter = btn.dataset.filter;
+
+            projectCards.forEach(card => {
+                const match = filter === 'all' ||
+                              card.dataset.category === filter;
+
+                card.classList.toggle('hide', !match);
+            });
+        });
+    });
+
+
+    /* ================= 5. SCROLL-REVEAL (IntersectionObserver) =================
+       Every .reveal element fades/slides in the first time it
+       enters the viewport. The observer then stops watching it
+       so animations never replay. Also triggers skill bars via
+       the .revealed .progress-fill rule in CSS.                          */
+    const revealEls = document.querySelectorAll('.reveal');
+
+    const revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('revealed');
+                revealObserver.unobserve(entry.target);   // animate once
+            }
+        });
+    }, { threshold: 0.15 });   // fire when 15% visible
+
+    revealEls.forEach(el => revealObserver.observe(el));
+
+
+    /* ================= 6. ACTIVE NAV LINK ON SCROLL =================
+       Observes each <section id="...">; when a section crosses the
+       viewport top, its matching nav link gets .active.            */
+    const sections  = document.querySelectorAll('section[id], header[id]');
+    const navLinks  = document.querySelectorAll('.nav-link');
+
+    const sectionObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                const id = entry.target.getAttribute('id');
+                navLinks.forEach(link => {
+                    link.classList.toggle(
+                        'active',
+                        link.getAttribute('href') === `#${id}`
+                    );
+                });
+            }
+        });
+    }, { rootMargin: '-40% 0px -55% 0px' });  // trigger zone near viewport top
+
+    sections.forEach(sec => sectionObserver.observe(sec));
+
+
+    /* ================= 7. BACK-TO-TOP BUTTON =================
+       Shows after scrolling 500px; click scrolls smoothly to top. */
+    const backToTop = document.getElementById('backToTop');
+
+    window.addEventListener('scroll', () => {
+        backToTop.classList.toggle('visible', window.scrollY > 500);
+    });
+
+    backToTop.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+
+    /* ================= 8. CONTACT FORM VALIDATION =================
+       Checks name (min 2 chars), email (regex), message (min 10
+       chars). Invalid fields get .invalid on their .form-group,
+       which CSS styles red + shows the error <small>.            */
+    const form        = document.getElementById('contactForm');
+    const customAlert = document.getElementById('customAlert');
+    const closeAlert  = document.getElementById('closeAlert');
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    function setError(input, message) {
+        const group = input.closest('.form-group');
+        group.classList.add('invalid');
+        group.querySelector('.error-msg').textContent = message;
+    }
+
+    function clearError(input) {
+        input.closest('.form-group').classList.remove('invalid');
+    }
+
+    // Live-clear errors as the user types
+    form.querySelectorAll('input, textarea').forEach(field => {
+        field.addEventListener('input', () => clearError(field));
+    });
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();   // stop real page submission (no backend)
+
+        const name    = form.name;
+        const email   = form.email;
+        const message = form.message;
+        let   isValid = true;
+
+        if (name.value.trim().length < 2) {
+            setError(name, 'Please enter your name (min 2 characters).');
+            isValid = false;
+        }
+        if (!emailRegex.test(email.value.trim())) {
+            setError(email, 'Please enter a valid email address.');
+            isValid = false;
+        }
+        if (message.value.trim().length < 10) {
+            setError(message, 'Message must be at least 10 characters.');
+            isValid = false;
+        }
+
+        if (isValid) {
+            form.reset();
+            customAlert.classList.add('show');   // CSS fades the modal in
+        }
+    });
+
+    // Dismiss the success alert via its OK button
+    closeAlert.addEventListener('click', () => {
+        customAlert.classList.remove('show');
+    });
+
+    // Also dismiss by clicking the dark backdrop
+    customAlert.addEventListener('click', (e) => {
+        if (e.target === customAlert) {
+            customAlert.classList.remove('show');
+        }
+    });
+
+
+    /* ================= 9. DOWNLOAD CV (placeholder) =================
+       Point href at a real file later, e.g. href="Samee-CV.pdf"
+       and delete this handler. For now it shows a friendly alert. */
+    const downloadBtn = document.getElementById('downloadCV');
+    downloadBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        alert('CV coming soon! Add your PDF and update the link in index.html.');
+    });
+
+});x
